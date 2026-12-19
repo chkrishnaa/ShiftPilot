@@ -30,7 +30,7 @@ ShiftPilot plans monthly coverage for multi-brand operations teams. It separates
 frontend/     React application
 backend/      Express API, scheduling engine, tests, seed runner
 database/     Prisma schema and migrations
-docs/         Full product, engine, API, and function documentation
+DOCUMENTATION.md   Complete project documentation in one file
 ```
 
 ## Quick start
@@ -71,7 +71,7 @@ Open `http://localhost:5173`.
 
 ## Documentation
 
-Start with [docs/README.md](docs/README.md). That index links the user guide, architecture, scheduling engine, API, database, frontend, demo dataset, and complete function reference.
+The complete project documentation is in [DOCUMENTATION.md](DOCUMENTATION.md). That one file covers setup, the user guide, architecture, scheduling engine, API, database, frontend, demo dataset, functions, and tests.
 
 ## Environment variables
 
