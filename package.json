@@ -1,0 +1,13 @@
+{
+  "name": "shiftpilot",
+  "private": true,
+  "type": "module",
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:api": "npm run dev --workspace backend",
+    "dev:web": "npm run dev --workspace frontend",
+    "seed": "npm run seed --workspace backend",
+    "test": "npm test --workspace backend",
+    "build": "npm run build --workspace frontend"
+  }
+}

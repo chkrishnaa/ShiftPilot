@@ -1,0 +1,399 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OPS_MANAGER
+  POD_LEAD
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  INACTIVE
+}
+
+enum WeeklyOffRule {
+  FIXED
+  ROTATIONAL
+}
+
+enum CalendarType {
+  ALWAYS_OPEN
+  DAILY_EXCEPT_HOLIDAY
+  MON_SAT_EXCEPT_HOLIDAY
+}
+
+enum AllocationType {
+  PRIMARY
+  BACKUP
+}
+
+enum LeaveType {
+  PLANNED_LEAVE
+  COMP_OFF
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RosterStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+}
+
+enum EntryStatus {
+  WORKING
+  WEEKLY_OFF
+  PUBLIC_HOLIDAY
+  PLANNED_LEAVE
+  COMP_OFF
+  BACKUP_COVERAGE
+}
+
+enum ConflictSeverity {
+  HARD
+  SOFT
+}
+
+enum ApprovalAction {
+  SUBMIT_REVIEW
+  POD_APPROVE
+  OPS_APPROVE
+  PUBLISH
+  REOPEN
+  REJECT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole
+  employeeId   String?  @unique
+  podId        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee  Employee?      @relation(fields: [employeeId], references: [id])
+  pod       Pod?           @relation(fields: [podId], references: [id])
+  approvals RosterApproval[]
+  auditLogs AuditLog[]
+
+  @@index([role])
+  @@index([podId])
+  @@map("users")
+}
+
+model Pod {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  leadEmployeeId String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lead      Employee?  @relation("PodLead", fields: [leadEmployeeId], references: [id])
+  employees Employee[] @relation("PodMembers")
+  brands    Brand[]
+  users     User[]
+  approvals RosterApproval[]
+
+  @@map("pods")
+}
+
+model Process {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?  @db.Text
+  isCustom    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rules       BrandProcessRule[]
+  assignments EmployeeAssignment[]
+  skills      EmployeeSkill[]
+  entries     RosterEntry[]
+  conflicts   RosterConflict[]
+
+  @@map("processes")
+}
+
+model Employee {
+  id                 String           @id @default(cuid())
+  code               String           @unique
+  name               String
+  email              String           @unique
+  phone              String
+  podId              String
+  jobTitle           String
+  isPodLead          Boolean          @default(false)
+  isFloater          Boolean          @default(false)
+  employmentStatus   EmploymentStatus @default(ACTIVE)
+  defaultWeeklyOff   Int
+  preferredWeeklyOff Int
+  weeklyOffRule      WeeklyOffRule    @default(FIXED)
+  shift              String           @default("DAY_09_18")
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  pod           Pod                  @relation("PodMembers", fields: [podId], references: [id])
+  ledPod        Pod?                 @relation("PodLead")
+  user          User?
+  skills        EmployeeSkill[]
+  assignments   EmployeeAssignment[]
+  availability  Availability[]
+  leaveRequests LeaveRequest[]
+  rosterEntries RosterEntry[]
+  conflicts     RosterConflict[]
+
+  @@index([podId])
+  @@index([employmentStatus])
+  @@map("employees")
+}
+
+model Brand {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  podId         String
+  staffingModel String   @default("DEDICATED")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  pod         Pod                  @relation(fields: [podId], references: [id])
+  rules       BrandProcessRule[]
+  assignments EmployeeAssignment[]
+  entries     RosterEntry[]
+  conflicts   RosterConflict[]
+
+  @@index([podId])
+  @@map("brands")
+}
+
+model BrandProcessRule {
+  id                       String       @id @default(cuid())
+  brandId                  String
+  processId                String
+  calendarType             CalendarType @default(DAILY_EXCEPT_HOLIDAY)
+  minStaffing              Int          @default(1)
+  dayMinStaffingOverrides  Json
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  process Process @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, processId])
+  @@index([processId])
+  @@map("brand_process_rules")
+}
+
+model EmployeeAssignment {
+  id             String         @id @default(cuid())
+  employeeId     String
+  brandId        String
+  processId      String
+  allocationType AllocationType @default(PRIMARY)
+  createdAt      DateTime       @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  process  Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, brandId, processId, allocationType])
+  @@index([brandId, processId])
+  @@index([employeeId])
+  @@map("employee_assignments")
+}
+
+model EmployeeSkill {
+  id         String @id @default(cuid())
+  employeeId String
+  processId  String
+  level      String @default("TRAINED")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  process  Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, processId])
+  @@index([processId])
+  @@map("employee_skills")
+}
+
+model Availability {
+  id         String   @id @default(cuid())
+  employeeId String
+  date       DateTime @db.Date
+  status     String
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@map("availability")
+}
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  code       String      @unique
+  employeeId String
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  type       LeaveType
+  status     LeaveStatus @default(PENDING)
+  reason     String?     @db.Text
+  decidedBy  String?
+  decidedAt  DateTime?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+  @@index([startDate, endDate])
+  @@map("leave_requests")
+}
+
+model PublicHoliday {
+  id         String   @id @default(cuid())
+  date       DateTime @unique @db.Date
+  name       String
+  isNational Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@map("public_holidays")
+}
+
+model Roster {
+  id          String       @id @default(cuid())
+  month       String
+  version     Int          @default(1)
+  strategy    String       @default("BALANCED")
+  status      RosterStatus @default(DRAFT)
+  generatedAt DateTime     @default(now())
+  publishedAt DateTime?
+  notes       String?      @db.Text
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  entries   RosterEntry[]
+  conflicts RosterConflict[]
+  approvals RosterApproval[]
+  versions  RosterVersion[]
+
+  @@unique([month, version])
+  @@index([month, status])
+  @@map("rosters")
+}
+
+model RosterVersion {
+  id         String   @id @default(cuid())
+  rosterId   String
+  version    Int
+  status     RosterStatus
+  snapshot   Json
+  createdAt  DateTime @default(now())
+  createdBy  String?
+
+  roster Roster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+
+  @@unique([rosterId, version])
+  @@map("roster_versions")
+}
+
+model RosterEntry {
+  id                 String      @id @default(cuid())
+  rosterId           String
+  employeeId         String
+  date               DateTime    @db.Date
+  status             EntryStatus
+  assignedBrandId    String?
+  assignedProcessId  String?
+  isManualOverride   Boolean     @default(false)
+  notes              String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  roster          Roster   @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  assignedBrand   Brand?   @relation(fields: [assignedBrandId], references: [id])
+  assignedProcess Process? @relation(fields: [assignedProcessId], references: [id])
+
+  @@unique([rosterId, employeeId, date])
+  @@index([rosterId, date])
+  @@index([employeeId, date])
+  @@map("roster_entries")
+}
+
+model RosterConflict {
+  id                   String           @id @default(cuid())
+  rosterId             String
+  date                 DateTime         @db.Date
+  severity             ConflictSeverity
+  conflictType         String
+  brandId              String?
+  processId            String?
+  employeeId           String?
+  message              String           @db.Text
+  suggestedResolutions Json
+  resolved             Boolean          @default(false)
+  createdAt            DateTime         @default(now())
+
+  roster   Roster    @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  brand    Brand?    @relation(fields: [brandId], references: [id])
+  process  Process?  @relation(fields: [processId], references: [id])
+  employee Employee? @relation(fields: [employeeId], references: [id])
+
+  @@index([rosterId, severity, resolved])
+  @@index([rosterId, date])
+  @@map("roster_conflicts")
+}
+
+model RosterApproval {
+  id        String         @id @default(cuid())
+  rosterId  String
+  podId     String?
+  userId    String
+  action    ApprovalAction
+  comment   String?        @db.Text
+  createdAt DateTime       @default(now())
+
+  roster Roster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  pod    Pod?   @relation(fields: [podId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([rosterId, createdAt])
+  @@map("roster_approvals")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  payload    Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

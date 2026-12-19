@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #0f2744;
+  background: #f4f6f8;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Source Sans 3", "Segoe UI", sans-serif;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.roster-scroll {
+  max-height: min(72vh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.roster-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.roster-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.roster-table th,
+.roster-table td {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.roster-table thead th {
+  background-clip: padding-box;
+  box-shadow: 0 1px 0 #e2e8f0;
+}
